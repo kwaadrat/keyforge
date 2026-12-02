@@ -1,6 +1,6 @@
 [package]
 name = "keyforge"
-version = "0.1.3"
+version = "0.1.4"
 edition = "2021"
 description = "Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art framebuffer UI"
 license = "MIT"

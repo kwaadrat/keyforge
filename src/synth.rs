@@ -3,11 +3,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tinyaudio::prelude::*;
 
-/// Procedural 4-channel Amiga-style driving tracker + optional 1-bit PC Speaker mode.
+/// Procedural 4-channel Amiga-style driving tracker.
 /// Zero external audio assets; 100% synthesized in real time.
 pub struct ChiptunePlayer {
     muted: Arc<AtomicBool>,
-    beeper: Arc<AtomicBool>,
     _device: Option<OutputDevice>,
 }
 
@@ -39,11 +38,9 @@ const BAR_ROOTS: [u8; 8] = [45, 45, 41, 43, 45, 50, 41, 40];
 const BAR_THIRD: [u8; 8] = [3, 3, 4, 4, 3, 3, 4, 4];
 
 impl ChiptunePlayer {
-    pub fn start(start_muted: bool, start_beeper: bool) -> Self {
+    pub fn start(start_muted: bool) -> Self {
         let muted = Arc::new(AtomicBool::new(start_muted));
-        let beeper = Arc::new(AtomicBool::new(start_beeper));
         let muted_cb = Arc::clone(&muted);
-        let beeper_cb = Arc::clone(&beeper);
 
         let params = OutputDeviceParameters {
             channels_count: 2,
@@ -56,12 +53,10 @@ impl ChiptunePlayer {
         let mut bass_phase = 0.0_f32;
         let mut arp_phase = 0.0_f32;
         let mut kick_phase = 0.0_f32;
-        let mut pwm_phase = 0.0_f32;
         let mut lfsr: u32 = 0xACE1;
 
         let device = run_output_device(params, move |data| {
             let is_muted = muted_cb.load(Ordering::Relaxed);
-            let is_beeper = beeper_cb.load(Ordering::Relaxed);
             // ~148 BPM -> 16th note = ~4470 samples
             const STEP_SAMPLES: u64 = 4470;
 
@@ -131,14 +126,7 @@ impl ChiptunePlayer {
                     0.0
                 };
 
-                let mut mix = (lead + bass + arp + kick + noise * drum_env).clamp(-0.65, 0.65);
-
-                // Optional 1-bit PC Speaker (PIT 8254 PWM buzzer emulation)
-                if is_beeper {
-                    pwm_phase = (pwm_phase + 16000.0 / 44100.0) % 1.0;
-                    let duty = (mix * 1.4 + 0.5).clamp(0.05, 0.95);
-                    mix = if pwm_phase < duty { 0.22 } else { -0.22 };
-                }
+                let mix = (lead + bass + arp + kick + noise * drum_env).clamp(-0.65, 0.65);
 
                 frame[0] = mix;
                 frame[1] = mix;
@@ -149,7 +137,6 @@ impl ChiptunePlayer {
 
         Self {
             muted,
-            beeper,
             _device: device,
         }
     }
@@ -161,15 +148,6 @@ impl ChiptunePlayer {
     pub fn toggle_mute(&self) {
         let prev = self.muted.load(Ordering::Relaxed);
         self.muted.store(!prev, Ordering::Relaxed);
-    }
-
-    pub fn is_beeper(&self) -> bool {
-        self.beeper.load(Ordering::Relaxed)
-    }
-
-    pub fn toggle_beeper(&self) {
-        let prev = self.beeper.load(Ordering::Relaxed);
-        self.beeper.store(!prev, Ordering::Relaxed);
     }
 
     pub fn has_audio_device(&self) -> bool {

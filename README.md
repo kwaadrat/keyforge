@@ -41,7 +41,6 @@ Hotkeys:
 - `SPACE` / `ENTER` / `G` — generate new material
 - `C` — copy active output to clipboard
 - `M` — mute/unmute chiptune tracker
-- `B` — toggle 1-bit PC Speaker PWM mode
 - `LEFT` / `RIGHT` / `TAB` — switch primitive
 - `ESC` — quit
 
@@ -61,7 +60,6 @@ Flags:
 - `--cli <target>` — headless stdout mode (`ssh`, `wireguard`, `age`, `jwt`, `token`, `passphrase`, `env`)
 - `--raw` — emit only the primary secret/value without headers or comments
 - `--mute` — launch GUI without audio
-- `--beeper` — launch GUI in 1-bit PC Speaker PWM mode
 
 ## Build
 

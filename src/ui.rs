@@ -122,9 +122,9 @@ fn draw_button(buf: &mut [u32], r: Rect, label: &str, bg: u32, fg: u32, border: 
     draw_text(buf, tx as isize, ty as isize, label, 1, fg);
 }
 
-pub fn run(start_muted: bool, start_beeper: bool) {
+pub fn run(start_muted: bool) {
     let mut window = match Window::new(
-        "KEYFORGE v0.1.3 // CSPRNG",
+        "KEYFORGE v0.1.4 // CSPRNG",
         W,
         H,
         WindowOptions {
@@ -141,7 +141,7 @@ pub fn run(start_muted: bool, start_beeper: bool) {
     };
     window.set_target_fps(60);
 
-    let player = ChiptunePlayer::start(start_muted, start_beeper);
+    let player = ChiptunePlayer::start(start_muted);
     let mut clipboard = Clipboard::new().ok();
     let mut kind_idx: usize = 0;
     let mut current: GeneratedKey = generate(KeyKind::ALL[kind_idx]).expect("CSPRNG failure");
@@ -188,13 +188,7 @@ pub fn run(start_muted: bool, start_beeper: bool) {
     let mute_btn = Rect {
         x: 208,
         y: 240,
-        w: 78,
-        h: 22,
-    };
-    let beep_btn = Rect {
-        x: 294,
-        y: 240,
-        w: 72,
+        w: 92,
         h: 22,
     };
 
@@ -218,7 +212,6 @@ pub fn run(start_muted: bool, start_beeper: bool) {
         }
         let mut do_copy = window.is_key_pressed(Key::C, KeyRepeat::No);
         let mut do_mute = window.is_key_pressed(Key::M, KeyRepeat::No);
-        let mut do_beep = window.is_key_pressed(Key::B, KeyRepeat::No);
 
         let mouse_down = window.get_mouse_down(MouseButton::Left);
         if mouse_down && !prev_mouse {
@@ -235,8 +228,6 @@ pub fn run(start_muted: bool, start_beeper: bool) {
                     do_copy = true;
                 } else if mute_btn.contains(mx, my) {
                     do_mute = true;
-                } else if beep_btn.contains(mx, my) {
-                    do_beep = true;
                 } else {
                     drag_anchor = Some((mx, my));
                 }
@@ -272,17 +263,6 @@ pub fn run(start_muted: bool, start_beeper: bool) {
         }
         if do_mute && player.has_audio_device() {
             player.toggle_mute();
-        }
-        if do_beep && player.has_audio_device() {
-            player.toggle_beeper();
-            status = Some((
-                if player.is_beeper() {
-                    "1-BIT!"
-                } else {
-                    "AMIGA!"
-                },
-                Instant::now(),
-            ));
         }
 
         // Top copperbar / starfield header
@@ -376,21 +356,10 @@ pub fn run(start_muted: bool, start_beeper: bool) {
             "[MUTE]"
         };
         draw_button(&mut buf, mute_btn, mute_lbl, PANEL, TEXT, 0x0047_5569);
-        let beep_lbl = if player.is_beeper() {
-            "[1-BIT]"
-        } else {
-            "[BEEP]"
-        };
-        let beep_border = if player.is_beeper() {
-            PINK
-        } else {
-            0x0047_5569
-        };
-        draw_button(&mut buf, beep_btn, beep_lbl, PANEL, TEXT, beep_border);
 
         if let Some((msg, at)) = status {
             if at.elapsed() < Duration::from_secs(2) {
-                draw_text(&mut buf, 378, 248, msg, 1, GREEN);
+                draw_text(&mut buf, 316, 248, msg, 1, GREEN);
             }
         }
 
@@ -403,7 +372,7 @@ pub fn run(start_muted: bool, start_beeper: bool) {
         };
         fill_rect(&mut buf, scr, PANEL);
         let msg = format!(
-            "*** {} *** [SPACE/G] GEN  [C] COPY  [M] MUTE  [B] 1-BIT BEEP  [<-/->] TARGET ***   ",
+            "*** {} *** [SPACE/G] GEN  [C] COPY  [M] MUTE  [<-/->] TARGET *** KEYFORGE ***   ",
             current.tip
         );
         let bytes = msg.as_bytes();
