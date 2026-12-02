@@ -1,6 +1,6 @@
 [package]
 name = "keyforge"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 description = "Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art framebuffer UI"
 license = "MIT"
@@ -13,7 +13,7 @@ age = { version = "0.11", default-features = false }
 arboard = { version = "3.4", default-features = false }
 base64 = "0.22"
 hex = "0.4"
-minifb = "0.28"
+minifb = { version = "0.28", default-features = false, features = ["x11"] }
 rand = "0.8"
 ssh-key = { version = "0.6", default-features = false, features = ["ed25519", "rand_core", "std"] }
 tinyaudio = "1.1"
