@@ -38,7 +38,7 @@ keyforge
 ```
 
 Hotkeys:
-- `SPACE` / `ENTER` — generate new material
+- `SPACE` / `ENTER` / `G` — generate new material
 - `C` — copy active output to clipboard
 - `M` — mute/unmute chiptune tracker
 - `B` — toggle 1-bit PC Speaker PWM mode

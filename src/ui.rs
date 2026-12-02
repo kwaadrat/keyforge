@@ -124,7 +124,7 @@ fn draw_button(buf: &mut [u32], r: Rect, label: &str, bg: u32, fg: u32, border: 
 
 pub fn run(start_muted: bool, start_beeper: bool) {
     let mut window = match Window::new(
-        "KEYFORGE v0.1.2 // CSPRNG",
+        "KEYFORGE v0.1.3 // CSPRNG",
         W,
         H,
         WindowOptions {
@@ -147,6 +147,7 @@ pub fn run(start_muted: bool, start_beeper: bool) {
     let mut current: GeneratedKey = generate(KeyKind::ALL[kind_idx]).expect("CSPRNG failure");
     let mut status: Option<(&'static str, Instant)> = None;
     let mut prev_mouse = false;
+    let mut drag_anchor: Option<(f32, f32)> = None;
     let mut buf = vec![BG; W * H];
     let start = Instant::now();
 
@@ -203,7 +204,8 @@ pub fn run(start_muted: bool, start_beeper: bool) {
 
         // Input handling
         let mut regen = window.is_key_pressed(Key::Space, KeyRepeat::No)
-            || window.is_key_pressed(Key::Enter, KeyRepeat::No);
+            || window.is_key_pressed(Key::Enter, KeyRepeat::No)
+            || window.is_key_pressed(Key::G, KeyRepeat::No);
         if window.is_key_pressed(Key::Left, KeyRepeat::No) {
             kind_idx = (kind_idx + KeyKind::ALL.len() - 1) % KeyKind::ALL.len();
             regen = true;
@@ -235,8 +237,23 @@ pub fn run(start_muted: bool, start_beeper: bool) {
                     do_mute = true;
                 } else if beep_btn.contains(mx, my) {
                     do_beep = true;
+                } else {
+                    drag_anchor = Some((mx, my));
                 }
             }
+        } else if mouse_down {
+            if let (Some((ax, ay)), Some((mx, my))) =
+                (drag_anchor, window.get_mouse_pos(MouseMode::Pass))
+            {
+                let dx = (mx - ax).round() as isize;
+                let dy = (my - ay).round() as isize;
+                if dx != 0 || dy != 0 {
+                    let (wx, wy) = window.get_position();
+                    window.set_position(wx + dx, wy + dy);
+                }
+            }
+        } else {
+            drag_anchor = None;
         }
         prev_mouse = mouse_down;
 
@@ -386,7 +403,7 @@ pub fn run(start_muted: bool, start_beeper: bool) {
         };
         fill_rect(&mut buf, scr, PANEL);
         let msg = format!(
-            "*** {} *** [SPACE] GEN  [C] COPY  [M] MUTE  [B] 1-BIT BEEP  [<-/->] TARGET ***   ",
+            "*** {} *** [SPACE/G] GEN  [C] COPY  [M] MUTE  [B] 1-BIT BEEP  [<-/->] TARGET ***   ",
             current.tip
         );
         let bytes = msg.as_bytes();

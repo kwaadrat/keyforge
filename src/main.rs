@@ -12,7 +12,7 @@ const ASCII_BANNER: &str = r#"
  | . \  __/ |_| |  __| (_) | | | (_| |  __/
  |_|\_\___|\__, |_|   \___/|_|  \__, |\___|
             __/ |                __/ |
-           |___/  v0.1.2 // OS  |___/ CSPRNG
+           |___/  v0.1.3 // OS  |___/ CSPRNG
 "#;
 
 fn parse_target(s: &str) -> Option<KeyKind> {
