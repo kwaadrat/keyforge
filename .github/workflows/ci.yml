@@ -15,9 +15,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Linux audio dev headers
+      - name: Install Linux audio and XKB dev headers
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev
 
       - uses: dtolnay/rust-toolchain@stable
         with:

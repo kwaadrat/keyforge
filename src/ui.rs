@@ -1,315 +1,379 @@
+use crate::font::glyph;
 use crate::gen::{generate, GeneratedKey, KeyKind};
 use crate::synth::ChiptunePlayer;
 use arboard::Clipboard;
-use eframe::egui;
+use minifb::{Key, KeyRepeat, MouseButton, MouseMode, Window, WindowOptions};
 use std::time::{Duration, Instant};
 
-const BG_DARK: egui::Color32 = egui::Color32::from_rgb(11, 14, 23);
-const PANEL_BG: egui::Color32 = egui::Color32::from_rgb(18, 24, 38);
-const BORDER_NEON: egui::Color32 = egui::Color32::from_rgb(56, 189, 248);
-const ACCENT_GREEN: egui::Color32 = egui::Color32::from_rgb(0, 255, 156);
-const ACCENT_PINK: egui::Color32 = egui::Color32::from_rgb(255, 46, 126);
-const TEXT_MAIN: egui::Color32 = egui::Color32::from_rgb(226, 232, 240);
-const TEXT_DIM: egui::Color32 = egui::Color32::from_rgb(148, 163, 184);
+const W: usize = 480;
+const H: usize = 300;
 
-struct Star {
-    x: f32,
-    y: f32,
-    speed: f32,
+const BG: u32 = 0x000A_0D16;
+const PANEL: u32 = 0x0012_1826;
+const BORDER: u32 = 0x0038_BDF8;
+const GREEN: u32 = 0x0000_FF9C;
+const PINK: u32 = 0x00FF_2E7E;
+const TEXT: u32 = 0x00E2_E8F0;
+const DIM: u32 = 0x0088_99AA;
+
+#[derive(Clone, Copy)]
+struct Rect {
+    x: usize,
+    y: usize,
+    w: usize,
+    h: usize,
 }
 
-pub struct KeyforgeApp {
-    selected: KeyKind,
-    current: GeneratedKey,
-    status: Option<(String, Instant)>,
-    player: ChiptunePlayer,
-    clipboard: Option<Clipboard>,
-    stars: Vec<Star>,
-    start_time: Instant,
+impl Rect {
+    fn contains(self, mx: f32, my: f32) -> bool {
+        let (x, y) = (mx as isize, my as isize);
+        x >= self.x as isize
+            && x < (self.x + self.w) as isize
+            && y >= self.y as isize
+            && y < (self.y + self.h) as isize
+    }
 }
 
-impl KeyforgeApp {
-    pub fn new(start_muted: bool) -> Self {
-        let current = generate(KeyKind::SshEd25519).expect("CSPRNG failure");
-        let stars = (0..42)
-            .map(|i| Star {
-                x: ((i * 73) % 520) as f32,
-                y: ((i * 29) % 72) as f32,
-                speed: 25.0 + ((i * 17) % 60) as f32,
-            })
-            .collect();
-        Self {
-            selected: KeyKind::SshEd25519,
-            current,
-            status: None,
-            player: ChiptunePlayer::start(start_muted),
-            clipboard: Clipboard::new().ok(),
-            stars,
-            start_time: Instant::now(),
-        }
-    }
-
-    fn regenerate(&mut self) {
-        match generate(self.selected) {
-            Ok(key) => {
-                self.current = key;
-                self.status = Some(("FORGED NEW KEY!".into(), Instant::now()));
-            }
-            Err(err) => {
-                self.status = Some((format!("ERROR: {err}"), Instant::now()));
-            }
-        }
-    }
-
-    fn copy_output(&mut self) {
-        let text = self.current.format_for_clipboard();
-        if let Some(cb) = self.clipboard.as_mut() {
-            match cb.set_text(text) {
-                Ok(()) => {
-                    self.status = Some(("COPIED TO CLIPBOARD!".into(), Instant::now()));
-                }
-                Err(err) => {
-                    self.status = Some((format!("CLIPBOARD ERR: {err}"), Instant::now()));
-                }
-            }
-        } else {
-            self.status = Some(("CLIPBOARD UNAVAILABLE".into(), Instant::now()));
+fn fill_rect(buf: &mut [u32], r: Rect, color: u32) {
+    for row in r.y..(r.y + r.h).min(H) {
+        let base = row * W;
+        for col in r.x..(r.x + r.w).min(W) {
+            buf[base + col] = color;
         }
     }
 }
 
-impl eframe::App for KeyforgeApp {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        ctx.request_repaint_after(Duration::from_millis(33));
-        let dt = ctx.input(|i| i.stable_dt.min(0.1));
-        let t = self.start_time.elapsed().as_secs_f32();
+fn stroke_rect(buf: &mut [u32], r: Rect, color: u32) {
+    for col in r.x..(r.x + r.w).min(W) {
+        buf[r.y * W + col] = color;
+        buf[(r.y + r.h - 1).min(H - 1) * W + col] = color;
+    }
+    for row in r.y..(r.y + r.h).min(H) {
+        buf[row * W + r.x] = color;
+        buf[row * W + (r.x + r.w - 1).min(W - 1)] = color;
+    }
+}
 
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = BG_DARK;
-        visuals.extreme_bg_color = PANEL_BG;
-        ctx.set_visuals(visuals);
-
-        egui::CentralPanel::default().show(ctx, |ui| {
-            // Retro Starfield + Neon Banner Header
-            let (banner_rect, _) = ui.allocate_exact_size(
-                egui::vec2(ui.available_width(), 64.0),
-                egui::Sense::hover(),
-            );
-            let painter = ui.painter_at(banner_rect);
-            painter.rect_filled(banner_rect, 4.0, PANEL_BG);
-            painter.rect_stroke(
-                banner_rect,
-                4.0,
-                egui::Stroke::new(1.5_f32, BORDER_NEON),
-                egui::StrokeKind::Inside,
-            );
-
-            for star in &mut self.stars {
-                star.x -= star.speed * dt;
-                if star.x < 0.0 {
-                    star.x = banner_rect.width();
-                }
-                let pos = banner_rect.min + egui::vec2(star.x % banner_rect.width(), star.y % 60.0);
-                let alpha = ((star.speed / 85.0) * 255.0) as u8;
-                painter.circle_filled(
-                    pos,
-                    1.3,
-                    egui::Color32::from_rgba_unmultiplied(180, 225, 255, alpha),
-                );
-            }
-
-            let pulse = ((t * 3.0).sin() * 0.5 + 0.5) * 40.0;
-            let title_color = egui::Color32::from_rgb(
-                0,
-                (215.0 + pulse) as u8,
-                (140.0 + pulse * 0.5) as u8,
-            );
-            painter.text(
-                banner_rect.center() - egui::vec2(0.0, 9.0),
-                egui::Align2::CENTER_CENTER,
-                "⚡ K E Y F O R G E   v0.1.0 ⚡",
-                egui::FontId::monospace(18.0),
-                title_color,
-            );
-            painter.text(
-                banner_rect.center() + egui::vec2(0.0, 14.0),
-                egui::Align2::CENTER_CENTER,
-                "OFFLINE CSPRNG // ZERO TELEMETRY // 16-BIT EDITION",
-                egui::FontId::monospace(10.0),
-                ACCENT_PINK,
-            );
-
-            ui.add_space(8.0);
-
-            // Key Kind Selector + Entropy
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new("TARGET:")
-                        .monospace()
-                        .strong()
-                        .color(BORDER_NEON),
-                );
-                let prev = self.selected;
-                egui::ComboBox::from_id_salt("key_kind")
-                    .width(260.0)
-                    .selected_text(egui::RichText::new(self.selected.label()).monospace())
-                    .show_ui(ui, |ui| {
-                        for &kind in KeyKind::ALL {
-                            ui.selectable_value(
-                                &mut self.selected,
-                                kind,
-                                egui::RichText::new(kind.label()).monospace(),
-                            );
-                        }
-                    });
-                if self.selected != prev {
-                    self.regenerate();
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("ENTROPY: {}b", self.current.entropy_bits))
-                            .monospace()
-                            .size(11.0)
-                            .color(ACCENT_GREEN),
-                    );
-                });
-            });
-
-            ui.add_space(6.0);
-
-            // Output Frame
-            egui::Frame::new()
-                .fill(PANEL_BG)
-                .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(51, 65, 85)))
-                .corner_radius(4.0)
-                .inner_margin(8.0)
-                .show(ui, |ui| {
-                    ui.set_min_height(190.0);
-                    egui::ScrollArea::vertical()
-                        .max_height(190.0)
-                        .show(ui, |ui| {
-                            ui.label(
-                                egui::RichText::new(self.current.primary_label)
-                                    .monospace()
-                                    .size(11.0)
-                                    .color(BORDER_NEON),
-                            );
-                            let mut primary = self.current.primary.as_str();
-                            ui.add(
-                                egui::TextEdit::multiline(&mut primary)
-                                    .font(egui::FontId::monospace(11.5))
-                                    .text_color(TEXT_MAIN)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(3),
-                            );
-
-                            if let (Some(sec_lbl), Some(sec_val)) =
-                                (&self.current.secondary_label, &self.current.secondary)
-                            {
-                                ui.add_space(6.0);
-                                ui.label(
-                                    egui::RichText::new(*sec_lbl)
-                                        .monospace()
-                                        .size(11.0)
-                                        .color(ACCENT_PINK),
-                                );
-                                let mut secondary = sec_val.as_str();
-                                ui.add(
-                                    egui::TextEdit::multiline(&mut secondary)
-                                        .font(egui::FontId::monospace(11.0))
-                                        .text_color(TEXT_DIM)
-                                        .desired_width(f32::INFINITY)
-                                        .desired_rows(4),
-                                );
-                            }
-                        });
-                });
-
-            ui.add_space(8.0);
-
-            // Classic Action Buttons Row
-            ui.horizontal(|ui| {
-                let gen_btn = egui::Button::new(
-                    egui::RichText::new("[ GENERATE ]")
-                        .monospace()
-                        .strong()
-                        .color(BG_DARK),
-                )
-                .fill(ACCENT_GREEN);
-                if ui.add(gen_btn).clicked() {
-                    self.regenerate();
-                }
-
-                let copy_btn = egui::Button::new(
-                    egui::RichText::new("[ COPY ]")
-                        .monospace()
-                        .strong()
-                        .color(BG_DARK),
-                )
-                .fill(BORDER_NEON);
-                if ui.add(copy_btn).clicked() {
-                    self.copy_output();
-                }
-
-                let sound_lbl = if !self.player.has_audio_device() {
-                    "[ NO AUDIO ]"
-                } else if self.player.is_muted() {
-                    "[ UNMUTE ♫ ]"
-                } else {
-                    "[ MUTE ♫ ]"
-                };
-                if ui
-                    .add_enabled(
-                        self.player.has_audio_device(),
-                        egui::Button::new(egui::RichText::new(sound_lbl).monospace()),
-                    )
-                    .clicked()
-                {
-                    self.player.toggle_mute();
-                }
-
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some((msg, at)) = &self.status {
-                        if at.elapsed() < Duration::from_secs(3) {
-                            ui.label(
-                                egui::RichText::new(msg)
-                                    .monospace()
-                                    .size(11.0)
-                                    .color(ACCENT_GREEN),
-                            );
+fn draw_char(buf: &mut [u32], x: isize, y: isize, ch: u8, scale: usize, color: u32) {
+    let g = glyph(ch);
+    for (gy, &bits) in g.iter().enumerate() {
+        for gx in 0..5 {
+            if (bits >> (4 - gx)) & 1 != 0 {
+                for sy in 0..scale {
+                    for sx in 0..scale {
+                        let px = x + (gx * scale + sx) as isize;
+                        let py = y + (gy * scale + sy) as isize;
+                        if px >= 0 && py >= 0 && (px as usize) < W && (py as usize) < H {
+                            buf[py as usize * W + px as usize] = color;
                         }
                     }
-                });
-            });
-
-            ui.add_space(6.0);
-
-            // Retro Marquee Scroller
-            let (scroll_rect, _) = ui.allocate_exact_size(
-                egui::vec2(ui.available_width(), 22.0),
-                egui::Sense::hover(),
-            );
-            let sp = ui.painter_at(scroll_rect);
-            sp.rect_filled(scroll_rect, 3.0, PANEL_BG);
-            let marquee = format!(
-                "*** TIP: {} *** POWERED BY OS CSPRNG (ZERO NETWORK) *** KEYFORGE BY @KWAADRAT ***   ",
-                self.current.tip
-            );
-            let text_px = marquee.len() as f32 * 6.8;
-            let offset = (t * 55.0) % text_px;
-            for copy in 0..2 {
-                let x = scroll_rect.min.x + scroll_rect.width() - offset + (copy as f32) * text_px
-                    - text_px;
-                let y = scroll_rect.center().y + (t * 4.0).sin() * 1.5;
-                sp.text(
-                    egui::pos2(x, y),
-                    egui::Align2::LEFT_CENTER,
-                    &marquee,
-                    egui::FontId::monospace(11.0),
-                    TEXT_DIM,
-                );
+                }
             }
-        });
+        }
+    }
+}
+
+fn draw_text(buf: &mut [u32], x: isize, y: isize, text: &str, scale: usize, color: u32) {
+    let step = (6 * scale) as isize;
+    for (i, b) in text.bytes().enumerate() {
+        draw_char(buf, x + i as isize * step, y, b, scale, color);
+    }
+}
+
+fn draw_wrapped(
+    buf: &mut [u32],
+    x: usize,
+    mut y: usize,
+    max_cols: usize,
+    max_lines: usize,
+    text: &str,
+    color: u32,
+) -> usize {
+    let mut lines_drawn = 0;
+    for raw_line in text.lines() {
+        let bytes = raw_line.as_bytes();
+        if bytes.is_empty() {
+            y += 10;
+            lines_drawn += 1;
+            if lines_drawn >= max_lines {
+                break;
+            }
+            continue;
+        }
+        for chunk in bytes.chunks(max_cols) {
+            if lines_drawn >= max_lines {
+                return lines_drawn;
+            }
+            if let Ok(s) = std::str::from_utf8(chunk) {
+                draw_text(buf, x as isize, y as isize, s, 1, color);
+            }
+            y += 10;
+            lines_drawn += 1;
+        }
+    }
+    lines_drawn
+}
+
+fn draw_button(buf: &mut [u32], r: Rect, label: &str, bg: u32, fg: u32, border: u32) {
+    fill_rect(buf, r, bg);
+    stroke_rect(buf, r, border);
+    let tx = r.x + r.w.saturating_sub(label.len() * 6) / 2;
+    let ty = r.y + r.h.saturating_sub(7) / 2;
+    draw_text(buf, tx as isize, ty as isize, label, 1, fg);
+}
+
+pub fn run(start_muted: bool) {
+    let mut window = match Window::new(
+        "KEYFORGE v0.1.1 // CSPRNG",
+        W,
+        H,
+        WindowOptions {
+            resize: false,
+            scale: minifb::Scale::X1,
+            ..WindowOptions::default()
+        },
+    ) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("failed to open window: {e}");
+            return;
+        }
+    };
+    window.set_target_fps(60);
+
+    let player = ChiptunePlayer::start(start_muted);
+    let mut clipboard = Clipboard::new().ok();
+    let mut kind_idx: usize = 0;
+    let mut current: GeneratedKey = generate(KeyKind::ALL[kind_idx]).expect("CSPRNG failure");
+    let mut status: Option<(&'static str, Instant)> = None;
+    let mut prev_mouse = false;
+    let mut buf = vec![BG; W * H];
+    let start = Instant::now();
+
+    let mut stars: Vec<(f32, f32, f32)> = (0..48)
+        .map(|i| {
+            (
+                ((i * 73) % W) as f32,
+                ((i * 19) % 58) as f32,
+                0.7 + ((i * 13) % 25) as f32 * 0.1,
+            )
+        })
+        .collect();
+
+    let prev_btn = Rect {
+        x: 12,
+        y: 74,
+        w: 24,
+        h: 20,
+    };
+    let next_btn = Rect {
+        x: 356,
+        y: 74,
+        w: 24,
+        h: 20,
+    };
+    let gen_btn = Rect {
+        x: 12,
+        y: 240,
+        w: 96,
+        h: 22,
+    };
+    let copy_btn = Rect {
+        x: 116,
+        y: 240,
+        w: 84,
+        h: 22,
+    };
+    let mute_btn = Rect {
+        x: 208,
+        y: 240,
+        w: 92,
+        h: 22,
+    };
+
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let t = start.elapsed().as_secs_f32();
+        buf.fill(BG);
+
+        // Input handling
+        let mut regen = window.is_key_pressed(Key::Space, KeyRepeat::No)
+            || window.is_key_pressed(Key::Enter, KeyRepeat::No);
+        if window.is_key_pressed(Key::Left, KeyRepeat::No) {
+            kind_idx = (kind_idx + KeyKind::ALL.len() - 1) % KeyKind::ALL.len();
+            regen = true;
+        }
+        if window.is_key_pressed(Key::Right, KeyRepeat::No)
+            || window.is_key_pressed(Key::Tab, KeyRepeat::No)
+        {
+            kind_idx = (kind_idx + 1) % KeyKind::ALL.len();
+            regen = true;
+        }
+        let mut do_copy = window.is_key_pressed(Key::C, KeyRepeat::No);
+        let mut do_mute = window.is_key_pressed(Key::M, KeyRepeat::No);
+
+        let mouse_down = window.get_mouse_down(MouseButton::Left);
+        if mouse_down && !prev_mouse {
+            if let Some((mx, my)) = window.get_mouse_pos(MouseMode::Clamp) {
+                if prev_btn.contains(mx, my) {
+                    kind_idx = (kind_idx + KeyKind::ALL.len() - 1) % KeyKind::ALL.len();
+                    regen = true;
+                } else if next_btn.contains(mx, my) {
+                    kind_idx = (kind_idx + 1) % KeyKind::ALL.len();
+                    regen = true;
+                } else if gen_btn.contains(mx, my) {
+                    regen = true;
+                } else if copy_btn.contains(mx, my) {
+                    do_copy = true;
+                } else if mute_btn.contains(mx, my) {
+                    do_mute = true;
+                }
+            }
+        }
+        prev_mouse = mouse_down;
+
+        if regen {
+            if let Ok(k) = generate(KeyKind::ALL[kind_idx]) {
+                current = k;
+                status = Some(("FORGED!", Instant::now()));
+            }
+        }
+        if do_copy {
+            if let Some(cb) = clipboard.as_mut() {
+                if cb.set_text(current.format_for_clipboard()).is_ok() {
+                    status = Some(("COPIED!", Instant::now()));
+                }
+            }
+        }
+        if do_mute && player.has_audio_device() {
+            player.toggle_mute();
+        }
+
+        // Top copperbar / starfield header
+        let hdr = Rect {
+            x: 12,
+            y: 10,
+            w: W - 24,
+            h: 56,
+        };
+        fill_rect(&mut buf, hdr, PANEL);
+        // Subtle copperbar line
+        let bar_y = hdr.y + 4 + (((t * 2.4).sin() * 0.5 + 0.5) * 44.0) as usize;
+        fill_rect(
+            &mut buf,
+            Rect {
+                x: hdr.x + 1,
+                y: bar_y,
+                w: hdr.w - 2,
+                h: 3,
+            },
+            0x001D_2E48,
+        );
+        stroke_rect(&mut buf, hdr, BORDER);
+
+        for s in &mut stars {
+            s.0 -= s.2;
+            if s.0 < 0.0 {
+                s.0 = (hdr.w - 4) as f32;
+            }
+            let px = hdr.x + 2 + (s.0 as usize % (hdr.w - 4));
+            let py = hdr.y + 2 + (s.1 as usize % (hdr.h - 4));
+            buf[py * W + px] = if s.2 > 2.0 { 0x00FF_FFFF } else { DIM };
+        }
+
+        draw_text(&mut buf, 114, 22, "K E Y F O R G E   0 . 1", 2, GREEN);
+        draw_text(
+            &mut buf,
+            96,
+            48,
+            "OFFLINE CSPRNG // ZERO TELEMETRY",
+            1,
+            PINK,
+        );
+
+        // Target selector row
+        draw_button(&mut buf, prev_btn, "<", PANEL, BORDER, BORDER);
+        let sel_box = Rect {
+            x: 40,
+            y: 74,
+            w: 312,
+            h: 20,
+        };
+        fill_rect(&mut buf, sel_box, PANEL);
+        stroke_rect(&mut buf, sel_box, 0x0033_4155);
+        draw_text(&mut buf, 48, 81, KeyKind::ALL[kind_idx].label(), 1, TEXT);
+        draw_button(&mut buf, next_btn, ">", PANEL, BORDER, BORDER);
+
+        let ent = format!("{}b", current.entropy_bits);
+        draw_text(&mut buf, 392, 81, "ENTROPY:", 1, DIM);
+        draw_text(&mut buf, 444, 81, &ent, 1, GREEN);
+
+        // Output box
+        let out_box = Rect {
+            x: 12,
+            y: 102,
+            w: W - 24,
+            h: 130,
+        };
+        fill_rect(&mut buf, out_box, PANEL);
+        stroke_rect(&mut buf, out_box, 0x0033_4155);
+
+        draw_text(&mut buf, 20, 110, current.primary_label, 1, BORDER);
+        let used = draw_wrapped(&mut buf, 20, 122, 73, 5, &current.primary, TEXT);
+        if let (Some(sec_lbl), Some(sec)) = (&current.secondary_label, &current.secondary) {
+            let y2 = 126 + used * 10;
+            if y2 + 20 < out_box.y + out_box.h {
+                draw_text(&mut buf, 20, y2 as isize, sec_lbl, 1, PINK);
+                let max_l = (out_box.y + out_box.h - (y2 + 12)) / 10;
+                draw_wrapped(&mut buf, 20, y2 + 12, 73, max_l, sec, DIM);
+            }
+        }
+
+        // Action buttons
+        draw_button(&mut buf, gen_btn, "[GENERATE]", GREEN, BG, GREEN);
+        draw_button(&mut buf, copy_btn, "[COPY]", BORDER, BG, BORDER);
+        let mute_lbl = if !player.has_audio_device() {
+            "[NO AUDIO]"
+        } else if player.is_muted() {
+            "[UNMUTE]"
+        } else {
+            "[MUTE]"
+        };
+        draw_button(&mut buf, mute_btn, mute_lbl, PANEL, TEXT, 0x0047_5569);
+
+        if let Some((msg, at)) = status {
+            if at.elapsed() < Duration::from_secs(2) {
+                draw_text(&mut buf, 316, 248, msg, 1, GREEN);
+            }
+        }
+
+        // Sine-wave scroller at bottom
+        let scr = Rect {
+            x: 12,
+            y: 270,
+            w: W - 24,
+            h: 20,
+        };
+        fill_rect(&mut buf, scr, PANEL);
+        let msg = format!(
+            "*** {} *** [SPACE] GEN  [C] COPY  [M] MUTE  [<-/->] TARGET *** KEYFORGE ***   ",
+            current.tip
+        );
+        let bytes = msg.as_bytes();
+        let total_w = (bytes.len() * 6) as f32;
+        let offset = (t * 60.0) % total_w;
+        for (i, &ch) in bytes.iter().enumerate() {
+            let mut gx = scr.x as f32 + scr.w as f32 - offset + (i * 6) as f32;
+            if gx < (scr.x as f32 - 6.0) {
+                gx += total_w;
+            }
+            if gx >= scr.x as f32 + 2.0 && gx <= (scr.x + scr.w - 8) as f32 {
+                let wave = (t * 4.5 + i as f32 * 0.25).sin() * 3.0;
+                draw_char(&mut buf, gx as isize, 276 + wave as isize, ch, 1, TEXT);
+            }
+        }
+
+        if window.update_with_buffer(&buf, W, H).is_err() {
+            break;
+        }
     }
 }

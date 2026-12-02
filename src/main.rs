@@ -1,55 +1,9 @@
+mod font;
 mod gen;
 mod synth;
 mod ui;
 
-use clap::{Parser, ValueEnum};
-use eframe::egui;
 use gen::{generate, KeyKind};
-
-#[derive(Debug, Clone, Copy, ValueEnum)]
-enum CliTarget {
-    Ssh,
-    Wireguard,
-    Age,
-    Jwt,
-    Token,
-    Passphrase,
-    Env,
-}
-
-impl From<CliTarget> for KeyKind {
-    fn from(t: CliTarget) -> Self {
-        match t {
-            CliTarget::Ssh => KeyKind::SshEd25519,
-            CliTarget::Wireguard => KeyKind::WireGuard,
-            CliTarget::Age => KeyKind::Age,
-            CliTarget::Jwt => KeyKind::JwtHmac,
-            CliTarget::Token => KeyKind::ApiToken,
-            CliTarget::Passphrase => KeyKind::Passphrase,
-            CliTarget::Env => KeyKind::EnvBundle,
-        }
-    }
-}
-
-#[derive(Parser, Debug)]
-#[command(
-    name = "keyforge",
-    version,
-    about = "Old-school 16-bit keygen-style cryptographic key, token & secret generator"
-)]
-struct Args {
-    /// Run in headless CLI mode and print a generated key to stdout
-    #[arg(long, value_enum)]
-    cli: Option<CliTarget>,
-
-    /// Suppress the retro ASCII banner in --cli mode (pipe-friendly)
-    #[arg(long)]
-    raw: bool,
-
-    /// Start the retro GUI with chiptune audio muted
-    #[arg(long)]
-    mute: bool,
-}
 
 const ASCII_BANNER: &str = r#"
   _  __          ______
@@ -58,20 +12,84 @@ const ASCII_BANNER: &str = r#"
  | . \  __/ |_| |  __| (_) | | | (_| |  __/
  |_|\_\___|\__, |_|   \___/|_|  \__, |\___|
             __/ |                __/ |
-           |___/  v0.1.0 // OS  |___/ CSPRNG
+           |___/  v0.1.1 // OS  |___/ CSPRNG
 "#;
 
-fn main() -> eframe::Result<()> {
-    let args = Args::parse();
+fn parse_target(s: &str) -> Option<KeyKind> {
+    match s {
+        "ssh" => Some(KeyKind::SshEd25519),
+        "wireguard" => Some(KeyKind::WireGuard),
+        "age" => Some(KeyKind::Age),
+        "jwt" => Some(KeyKind::JwtHmac),
+        "token" => Some(KeyKind::ApiToken),
+        "passphrase" => Some(KeyKind::Passphrase),
+        "env" => Some(KeyKind::EnvBundle),
+        _ => None,
+    }
+}
 
-    if let Some(target) = args.cli {
-        let kind: KeyKind = target.into();
+fn print_help() {
+    eprintln!(
+        "keyforge {}\n\
+         Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art UI\n\n\
+         USAGE:\n\
+         \tkeyforge [--mute]\n\
+         \tkeyforge --cli <ssh|wireguard|age|jwt|token|passphrase|env> [--raw]\n\n\
+         FLAGS:\n\
+         \t--cli <target>  Generate key on stdout (banner on stderr)\n\
+         \t--raw           Suppress ASCII banner in --cli mode\n\
+         \t--mute          Start GUI with chiptune audio muted\n\
+         \t-h, --help      Print help\n\
+         \t-V, --version   Print version",
+        env!("CARGO_PKG_VERSION")
+    );
+}
+
+fn main() {
+    let mut cli_target: Option<KeyKind> = None;
+    let mut raw = false;
+    let mut mute = false;
+
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "-h" | "--help" => {
+                print_help();
+                return;
+            }
+            "-V" | "--version" => {
+                println!("keyforge {}", env!("CARGO_PKG_VERSION"));
+                return;
+            }
+            "--raw" => raw = true,
+            "--mute" => mute = true,
+            "--cli" => {
+                let Some(val) = args.next() else {
+                    eprintln!("keyforge: --cli requires a target (ssh|wireguard|age|jwt|token|passphrase|env)");
+                    std::process::exit(2);
+                };
+                match parse_target(&val) {
+                    Some(k) => cli_target = Some(k),
+                    None => {
+                        eprintln!("keyforge: unknown target '{val}'");
+                        std::process::exit(2);
+                    }
+                }
+            }
+            other => {
+                eprintln!("keyforge: unknown argument '{other}' (see --help)");
+                std::process::exit(2);
+            }
+        }
+    }
+
+    if let Some(kind) = cli_target {
         match generate(kind) {
             Ok(out) => {
-                if !args.raw {
+                if !raw {
                     eprintln!("{ASCII_BANNER}");
                     eprintln!(
-                        "  [{}] ({}-bit entropy) — {}",
+                        "  [{}] ({}-bit entropy) -- {}",
                         kind.label(),
                         out.entropy_bits,
                         out.tip
@@ -79,27 +97,14 @@ fn main() -> eframe::Result<()> {
                     eprintln!();
                 }
                 println!("{}", out.format_for_clipboard());
-                return Ok(());
             }
             Err(err) => {
                 eprintln!("keyforge error: {err}");
                 std::process::exit(1);
             }
         }
+        return;
     }
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([520.0, 385.0])
-            .with_resizable(false)
-            .with_title("KEYFORGE v0.1.0 // 16-BIT CRYPTO KEYGEN"),
-        ..Default::default()
-    };
-
-    let start_muted = args.mute;
-    eframe::run_native(
-        "keyforge",
-        options,
-        Box::new(move |_cc| Ok(Box::new(ui::KeyforgeApp::new(start_muted)))),
-    )
+    ui::run(mute);
 }

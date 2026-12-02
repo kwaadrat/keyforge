@@ -1,65 +1,84 @@
-# KEYFORGE ⚡
-
-> **Old-school 16-bit keygen vibes, powered by real cryptography.**  
-> Generate SSH Ed25519, WireGuard, Age, JWT/HMAC, API tokens, Diceware passphrases, and `.env` secret bundles — 100% offline using your OS CSPRNG, with a procedural 16-bit chiptune soundtrack and a retro scroller.
-
-![CI](https://github.com/kwaadrat/keyforge/actions/workflows/ci.yml/badge.svg)
-![Security & CVE Scan](https://github.com/kwaadrat/keyforge/actions/workflows/security.yml/badge.svg)
-![License: MIT](https://img.shields.io/badge/License-MIT-00FF9C?style=flat-square)
-![Rust](https://img.shields.io/badge/Built_with-Rust-000000?style=flat-square&logo=rust)
-![Offline](https://img.shields.io/badge/Network-Zero_Telemetry-38BDF8?style=flat-square)
-
----
-
-### ✨ Features
-
-- 🔑 **Real CSPRNG Keys (100% offline):**
-  - **SSH Keypair** (`Ed25519`, OpenSSH public + private PEM)
-  - **WireGuard** (`X25519` Base64 peer public + interface private key)
-  - **Age Identity** (`age1...` recipient + `AGE-SECRET-KEY-1...` secret)
-  - **JWT / HMAC-SHA256 Secret** (256-bit Base64URL + Hex)
-  - **API Token** (`kf_live_...` prefixed, 192-bit)
-  - **Diceware Passphrase** (6-word dash-separated)
-  - **`.env` Secrets Bundle** (ready-to-paste `APP_SECRET_KEY`, `JWT_SECRET`, `ENCRYPTION_KEY_HEX`, `API_TOKEN`)
-- 🎵 **Procedural 16-bit Chiptune Synth:** 4-channel A-minor arpeggio + bass + percussion synthesized in memory (`tinyaudio`), with a `[ MUTE ♫ ]` toggle and `--mute` flag.
-- 🖥️ **Retro Keygen UI + Fast CLI:** Tiny fixed-size window with starfield banner, clipboard copy, and `--cli <target>` for scripts/CI.
-
----
-
-### 🚀 Quick Start
-
-#### Download Prebuilt Binary
-Grab the latest release for **Linux (`x86_64`)**, **Windows (`.exe` / `.zip`)**, or **macOS (`arm64` / `x86_64`)** from [Releases](../../releases).
-
-#### CLI Usage
-```bash
-# Launch the retro 16-bit GUI
-keyforge
-
-# Launch GUI muted
-keyforge --mute
-
-# Headless CLI mode (with retro ASCII banner on stderr, clean key on stdout)
-keyforge --cli ssh
-keyforge --cli wireguard
-keyforge --cli age
-keyforge --cli jwt
-keyforge --cli token
-keyforge --cli passphrase
-keyforge --cli env
-
-# Pipe-friendly raw output (no ASCII banner)
-keyforge --cli token --raw
+```text
+ _  __          _____
+| |/ /___ _   _|  ___|__  _ __ __ _  ___
+| ' // _ \ | | | |_ / _ \| '__/ _` |/ _ \
+| . \  __/ |_| |  _| (_) | | | (_| |  __/
+|_|\_\___|\__, |_|  \___/|_|  \__, |\___|
+          |___/               |___/
 ```
 
-#### Build from Source
-```bash
+[![CI](https://github.com/kwaadrat/keyforge/actions/workflows/ci.yml/badge.svg)](https://github.com/kwaadrat/keyforge/actions/workflows/ci.yml)
+[![Security](https://github.com/kwaadrat/keyforge/actions/workflows/security.yml/badge.svg)](https://github.com/kwaadrat/keyforge/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Offline cryptographic key, identity, and token generator with a software-rendered 480x300 keygen UI, real-time 16-bit chiptune synth, and scriptable CLI. Written in Rust (`minifb` + `tinyaudio`, zero webview, zero telemetry).
+
+## Primitives
+
+| Target | Algorithm / Format | Entropy |
+| :--- | :--- | :--- |
+| `ssh` | Ed25519 OpenSSH keypair (`ssh-ed25519` + PEM) | 256-bit |
+| `wireguard` | Curve25519 private + public key (base64) | 256-bit |
+| `age` | `age` X25519 identity + `age1...` recipient | 256-bit |
+| `jwt` | HS256 / HMAC-SHA256 secret (base64url) | 256-bit |
+| `token` | OS CSPRNG URL-safe base64 (`kf_live_` prefix) | 192-bit |
+| `passphrase` | 6-word diceware-style passphrase + 2-digit suffix | ~48-bit |
+| `env` | `.env` secrets bundle (`APP_KEY`, `JWT_SECRET`, `DB_PASS`, `API_TOKEN`) | 256-bit |
+
+All randomness comes from OS CSPRNG via `OsRng`. Secret buffers are wiped with `zeroize`.
+
+## Usage
+
+### GUI (`480x300` software framebuffer)
+
+Launch without arguments:
+
+```sh
+keyforge
+```
+
+Hotkeys:
+- `SPACE` / `ENTER` — generate new material
+- `C` — copy active output to clipboard
+- `M` — mute/unmute chiptune tracker
+- `1`-`7` — switch primitive
+- `ESC` — quit
+
+### CLI (pipes & scripts)
+
+```sh
+keyforge --cli ssh
+keyforge --cli wireguard
+keyforge --cli age --raw
+keyforge --cli jwt --raw
+keyforge --cli token --raw
+keyforge --cli passphrase --raw
+keyforge --cli env
+```
+
+Flags:
+- `--cli <target>` — headless stdout mode (`ssh`, `wireguard`, `age`, `jwt`, `token`, `passphrase`, `env`)
+- `--raw` — emit only the primary secret/value without headers or comments
+- `--mute` — launch GUI without audio
+
+## Build
+
+Requires Rust stable (`1.80+`). On Linux, `libasound2-dev` and `libxkbcommon-dev` are needed for audio and X11/Wayland input.
+
+```sh
 cargo build --release
 ```
 
----
+Release profile (`opt-level = "z"`, `lto = "fat"`, `codegen-units = 1`, `panic = "abort"`, `strip = "symbols"`).
 
-### 🔒 Security Note
-- All randomness comes directly from `OsRng` (`getrandom` / OS CSPRNG).
-- Temporary secret byte buffers are zeroized (`zeroize`).
-- Zero network calls, zero analytics, zero telemetry.
+## Verification & Supply Chain
+
+CI enforces:
+- `cargo fmt --check` & `cargo clippy --all-targets -- -D warnings` on Linux and Windows
+- `cargo test --locked`
+- `cargo audit` & `cargo deny check` (`deny.toml`: bans unapproved licenses and known RustSec advisories)
+- GitHub Actions SHA-pinned workflows & release SHA256 checksums
+
+## License
+
+MIT — see [LICENSE](LICENSE).
