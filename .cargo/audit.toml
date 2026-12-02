@@ -1,0 +1,6 @@
+[advisories]
+ignore = [
+    # curve25519-dalek v4.1.3 AVX-512 nightly backend bug on attacker-chosen Edwards/Ristretto points.
+    # keyforge builds on stable (serial/AVX2 only) and only performs local keygen (x25519-dalek is unaffected).
+    "RUSTSEC-2026-0620",
+]

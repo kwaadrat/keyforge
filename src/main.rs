@@ -12,7 +12,7 @@ const ASCII_BANNER: &str = r#"
  | . \  __/ |_| |  __| (_) | | | (_| |  __/
  |_|\_\___|\__, |_|   \___/|_|  \__, |\___|
             __/ |                __/ |
-           |___/  v0.1.1 // OS  |___/ CSPRNG
+           |___/  v0.1.2 // OS  |___/ CSPRNG
 "#;
 
 fn parse_target(s: &str) -> Option<KeyKind> {
@@ -33,12 +33,13 @@ fn print_help() {
         "keyforge {}\n\
          Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art UI\n\n\
          USAGE:\n\
-         \tkeyforge [--mute]\n\
+         \tkeyforge [--mute] [--beeper]\n\
          \tkeyforge --cli <ssh|wireguard|age|jwt|token|passphrase|env> [--raw]\n\n\
          FLAGS:\n\
          \t--cli <target>  Generate key on stdout (banner on stderr)\n\
          \t--raw           Suppress ASCII banner in --cli mode\n\
          \t--mute          Start GUI with chiptune audio muted\n\
+         \t--beeper        Start GUI in 1-bit PC Speaker PWM mode\n\
          \t-h, --help      Print help\n\
          \t-V, --version   Print version",
         env!("CARGO_PKG_VERSION")
@@ -49,6 +50,7 @@ fn main() {
     let mut cli_target: Option<KeyKind> = None;
     let mut raw = false;
     let mut mute = false;
+    let mut beeper = false;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -63,6 +65,7 @@ fn main() {
             }
             "--raw" => raw = true,
             "--mute" => mute = true,
+            "--beeper" => beeper = true,
             "--cli" => {
                 let Some(val) = args.next() else {
                     eprintln!("keyforge: --cli requires a target (ssh|wireguard|age|jwt|token|passphrase|env)");
@@ -106,5 +109,5 @@ fn main() {
         return;
     }
 
-    ui::run(mute);
+    ui::run(mute, beeper);
 }

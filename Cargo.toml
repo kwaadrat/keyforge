@@ -1,6 +1,6 @@
 [package]
 name = "keyforge"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art framebuffer UI"
 license = "MIT"
@@ -15,7 +15,7 @@ base64 = "0.22"
 hex = "0.4"
 minifb = "0.28"
 rand = "0.8"
-ssh-key = { version = "0.6", features = ["ed25519", "rand_core"] }
+ssh-key = { version = "0.6", default-features = false, features = ["ed25519", "rand_core", "std"] }
 tinyaudio = "1.1"
 x25519-dalek = { version = "2.0", features = ["static_secrets"] }
 zeroize = "1.8"
