@@ -48,17 +48,20 @@ Hotkeys:
 
 ```sh
 keyforge --cli ssh
-keyforge --cli wireguard
-keyforge --cli age --raw
+keyforge --cli ssh --raw > ~/.ssh/id_ed25519
+keyforge --cli ssh --raw --pub > ~/.ssh/id_ed25519.pub
+keyforge --cli wireguard --raw
+keyforge --cli age --raw > key.age
 keyforge --cli jwt --raw
 keyforge --cli token --raw
 keyforge --cli passphrase --raw
-keyforge --cli env
+keyforge --cli env --raw > .env
 ```
 
 Flags:
 - `--cli <target>` — headless stdout mode (`ssh`, `wireguard`, `age`, `jwt`, `token`, `passphrase`, `env`)
-- `--raw` — emit only the primary secret/value without headers or comments
+- `--raw` — emit only the raw primary secret without banner, borders, or headers (script-friendly)
+- `--pub` — emit only the public key (`ssh`, `wireguard`, `age`)
 - `--mute` — launch GUI without audio
 
 ## Build

@@ -124,7 +124,7 @@ fn draw_button(buf: &mut [u32], r: Rect, label: &str, bg: u32, fg: u32, border: 
 
 pub fn run(start_muted: bool) {
     let mut window = match Window::new(
-        "KEYFORGE v0.1.5 // CSPRNG",
+        "KEYFORGE v0.1.6 // CSPRNG",
         W,
         H,
         WindowOptions {

@@ -12,8 +12,11 @@ const ASCII_BANNER: &str = r#"
  | . \  __/ |_| |  __| (_) | | | (_| |  __/
  |_|\_\___|\__, |_|   \___/|_|  \__, |\___|
             __/ |                __/ |
-           |___/  v0.1.5 // OS  |___/ CSPRNG
+           |___/  v0.1.6 // OS  |___/ CSPRNG
 "#;
+
+const BAR: &str = "========================================================================";
+const SUB_BAR: &str = "------------------------------------------------------------------------";
 
 fn parse_target(s: &str) -> Option<KeyKind> {
     match s {
@@ -34,10 +37,11 @@ fn print_help() {
          Offline CSPRNG keygen with 16-bit chiptune synth and pixel-art UI\n\n\
          USAGE:\n\
          \tkeyforge [--mute]\n\
-         \tkeyforge --cli <ssh|wireguard|age|jwt|token|passphrase|env> [--raw]\n\n\
+         \tkeyforge --cli <ssh|wireguard|age|jwt|token|passphrase|env> [--raw] [--pub]\n\n\
          FLAGS:\n\
-         \t--cli <target>  Generate key on stdout (banner on stderr)\n\
-         \t--raw           Suppress ASCII banner in --cli mode\n\
+         \t--cli <target>  Generate key on stdout\n\
+         \t--raw           Emit only the raw primary secret (no banner/headers)\n\
+         \t--pub           Emit only the public key (for ssh, wireguard, age)\n\
          \t--mute          Start GUI with chiptune audio muted\n\
          \t-h, --help      Print help\n\
          \t-V, --version   Print version",
@@ -48,6 +52,7 @@ fn print_help() {
 fn main() {
     let mut cli_target: Option<KeyKind> = None;
     let mut raw = false;
+    let mut pub_only = false;
     let mut mute = false;
 
     let mut args = std::env::args().skip(1);
@@ -62,6 +67,7 @@ fn main() {
                 return;
             }
             "--raw" => raw = true,
+            "--pub" => pub_only = true,
             "--mute" => mute = true,
             "--cli" => {
                 let Some(val) = args.next() else {
@@ -86,17 +92,52 @@ fn main() {
     if let Some(kind) = cli_target {
         match generate(kind) {
             Ok(out) => {
-                if !raw {
-                    eprintln!("{ASCII_BANNER}");
-                    eprintln!(
-                        "  [{}] ({}-bit entropy) -- {}",
-                        kind.label(),
-                        out.entropy_bits,
-                        out.tip
-                    );
-                    eprintln!();
+                if pub_only {
+                    match &out.secondary {
+                        Some(sec) => {
+                            if !raw {
+                                eprintln!("{BAR}");
+                                eprintln!(
+                                    "  {} ({}-bit)",
+                                    out.secondary_label.unwrap_or("Public Key"),
+                                    out.entropy_bits
+                                );
+                                eprintln!("{SUB_BAR}");
+                            }
+                            println!("{sec}");
+                            if !raw {
+                                eprintln!("{BAR}");
+                            }
+                        }
+                        None => {
+                            eprintln!(
+                                "keyforge: target '{}' has no separate public key",
+                                kind.label()
+                            );
+                            std::process::exit(2);
+                        }
+                    }
+                    return;
                 }
-                println!("{}", out.format_for_clipboard());
+
+                if raw {
+                    println!("{}", out.primary);
+                    return;
+                }
+
+                eprintln!("{ASCII_BANNER}");
+                eprintln!("{BAR}");
+                eprintln!("  [{}]  ({}-bit OS CSPRNG)", kind.label(), out.entropy_bits);
+                eprintln!("{SUB_BAR}");
+                eprintln!("  > {}", out.primary_label);
+                println!("{}", out.primary);
+                if let (Some(sec_lbl), Some(sec)) = (&out.secondary_label, &out.secondary) {
+                    eprintln!("{SUB_BAR}");
+                    eprintln!("  > {sec_lbl}");
+                    println!("{sec}");
+                }
+                eprintln!("{BAR}");
+                eprintln!("  TIP: {}", out.tip);
             }
             Err(err) => {
                 eprintln!("keyforge error: {err}");
