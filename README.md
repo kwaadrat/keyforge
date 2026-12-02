@@ -13,6 +13,8 @@
 
 Offline cryptographic key, identity, and token generator with a software-rendered 480x300 keygen UI, real-time 16-bit chiptune synth, and scriptable CLI. Written in Rust (`minifb` + `tinyaudio`, zero webview, zero telemetry).
 
+![Keyforge GUI](docs/preview.png)
+
 ## Primitives
 
 | Target | Algorithm / Format | Entropy |
