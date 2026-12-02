@@ -1,0 +1,29 @@
+[package]
+name = "keyforge"
+version = "0.1.0"
+edition = "2021"
+description = "Old-school 16-bit keygen-style cryptographic key, token & secret generator (GUI + CLI)"
+license = "MIT"
+repository = "https://github.com/kwaadrat/keyforge"
+keywords = ["security", "cryptography", "keygen", "chiptune", "cli"]
+categories = ["command-line-utilities", "cryptography"]
+
+[dependencies]
+age = "0.11"
+arboard = "3.4"
+base64 = "0.22"
+clap = { version = "4.5", features = ["derive"] }
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+hex = "0.4"
+rand = "0.8"
+ssh-key = { version = "0.6", features = ["ed25519", "rand_core"] }
+tinyaudio = "1.1"
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+zeroize = "1.8"
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
